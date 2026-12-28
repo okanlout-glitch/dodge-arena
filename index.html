@@ -1,0 +1,81 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Dodge Arena</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#060b19;display:grid;place-items:center;height:100dvh;color:white;font: bold 15px Arial}main{position:relative;width:min(100vw,52.5dvh);aspect-ratio:420/800;overflow:hidden;background:linear-gradient(#111933,#433388 62%,#211846)}video,canvas{position:absolute;width:100%;height:100%;object-fit:cover;touch-action:none}button{border:none;border-radius:16px;background:#d1ff38;color:#111631;font:900 18px Arial;position:absolute;width:80%;left:10%;height:8%;bottom:13%;cursor:pointer}#cam{bottom:4%;background:#141834;color:white;font-size:14px}button:hover{filter:brightness(1.12)}
+</style><main><video muted playsinline></video><canvas width="840" height="1600"></canvas><button id="go">Start training ↗</button><button id="cam">Camera aanzetten</button><button hidden id="stop" style="top:14%;left:37%;width:26%;height:5%;font-size:14px">Stop</button></main>
+<script src="duel/words.js"></script><script>async function loadPose(){const at=f=>new URL('vision/'+f,location.href).href,{FilesetResolver,PoseLandmarker}=await import(at('vision_bundle.mjs'));return PoseLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(at('wasm')),{baseOptions:{modelAssetPath:at('pose.task')},runningMode:'VIDEO',numPoses:1})}</script><script src="tracking.js"></script><script>
+const $=s=>document.querySelector(s),c=$('canvas'),g=c.getContext('2d'),v=$('video'),go=$('#go'),cam=$('#cam')
+fit(c,2)
+let live=false,end=false,t=0,last=0,score=0,combo=0,best=0,shot,drag,msg='',until=0,stream,particles=[]
+try{best=Number(localStorage.dodgeBest)||0}catch{}
+// In the app this page has its own storage, so the menu passes the record on.
+best=Math.max(best,Number(new URLSearchParams(location.search).get('best'))||0)
+const quit=$('#stop')
+quit.onclick=()=>{stopCamera();live=end=false;shot=drag=null;quit.hidden=true;cam.hidden=go.hidden=false;go.textContent='Start training ↗'}
+go.onclick=()=>{quit.hidden=false;live=true;end=false;t=score=combo=until=0;particles=[];shot=drag=null;go.hidden=cam.hidden=true}
+function circle(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function line(x,y,a,b,col,w=1){g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.stroke()}
+function label(s,y,size,color='white',x=210){g.fillStyle=color;g.textAlign='center';g.font='italic 1000 '+size+'px Arial';g.fillText(T(s),x,y)}
+function ball(x,y,r,spin){Arena.ball(g,x,y,r,spin)}
+const point=e=>pointIn(c,e)
+c.onpointerdown=e=>{if(live&&!shot&&!drag){c.setPointerCapture(e.pointerId);drag=point(e);drag.id=e.pointerId}}
+c.onpointercancel=()=>drag=null
+c.onpointerup=e=>{
+ if(!live||drag?.id!==e.pointerId)return
+ let [x,y]=point(e),[a,b]=drag;drag=null
+ if(stream&&!target)return
+ const dest=stream?target.y:340
+ if(b-y>18){shot={x:Math.max(0,Math.min(420,210+(660-dest)*(x-a)/(b-y))),y:dest,start:t};Sound.play('throw');Sound.buzz('light')}
+}
+function frame(now){
+ requestAnimationFrame(frame)
+ if(Arena.open)return;Arena.sync()
+ let dt=live&&!document.hidden?Math.min(.5,(now-last)/1000):Math.min(.05,(now-last)/1000);last=now;t+=dt
+ if(live&&t>=30){quit.hidden=true;live=false;end=true;go.hidden=cam.hidden=false;go.textContent='Opnieuw spelen ↗';best=Math.max(score,best);try{localStorage.dodgeBest=best}catch{}}
+ g.clearRect(0,-edge,420,800+2*edge)
+ if(!stream){
+ for(let i=-6;i<=6;i++)line(210+i*48,485,210+i*(160+edge*.36),800+edge,'#997aff70',2)
+ for(let i=0;i<8;i++)line(0,485+i*i*7,420,485+i*i*7,'#997aff70',2)
+ line(0,485,420,485,'#40ecff',4)
+ for(let i=0;i<6;i++)for(let x of [0,420])line(x,160+i*42,x+(x?-1:1)*56,186+i*42,'#bd98ff55',6)
+ }else{g.fillStyle='#060b1955';g.fillRect(0,-edge,420,800+2*edge)}
+ track(now)
+ const goal=stream?target:{x:live?210+133*Math.sin(t*(.95+t*.012)):210,y:340,r:50}
+ if(goal){
+ const {x:X,y:Y,r}=goal
+ g.save();g.translate(X,Y);g.scale(r/50,r/50);g.translate(-X,-Y)
+ g.shadowColor='#12ffe5';g.shadowBlur=25;circle(X,Y,50,'#49ffed');g.shadowBlur=0
+ ;['#18163b','#49ffed','#18163b','#d1ff38'].forEach((a,i)=>circle(X,Y,43-i*10,a))
+ g.restore()
+ }else label('Houd schouders en heupen in beeld',420,18)
+ if(!live){
+ if(stream){
+ label(end?score+' PT':'CAMERATRAINING',75,28)
+ label(target?'Speler gevonden':'Zoeken naar speler…',607,19,'#d1ff38')
+ return
+ }
+ label('D O D G E   /   A R',69,16,'#d1ff38')
+ label(end?score+' PT':'DODGE',166,77)
+ label(end?'RONDE KLAAR':'ARENA',224,52,'#d1ff38')
+ label('PERSOONLIJK RECORD   '+best,265,14)
+ ball(210,486+6*Math.sin(t*3),65,-.4)
+ label('Swipe omhoog richting het bewegende doel',599,16);return
+ }
+ label('SCORE',50,14,'#d1ff38',72);label(score,86,33,'white',72);label(Math.ceil(30-t)+' s',75,30);label('REEKS',50,14,'#d1ff38',350);label('×'+combo,86,33,'white',350)
+ if(shot){
+ let p=Math.min(1,(t-shot.start)/.38),x=210+(shot.x-210)*p,y=660-(660-shot.y)*p-65*Math.sin(Math.PI*p)
+ ball(x,y,56-39*p,p*6)
+ if(p>=1){
+ if(hit(shot,goal)){combo++;let pts=100+25*Math.min(4,combo-1);score+=pts;msg='+'+pts
+ for(let i=0;i<26;i++)particles.push({x,y,vx:Math.random()*480-240,vy:-Math.random()*350,life:.55})
+ Sound.play('hit');Sound.buzz('success')
+ }else{combo=0;msg='Mis!';Sound.play('miss')}
+ until=t+.55;shot=null
+ }
+ }else ball(210,660,56,-.4)
+ for(let a of particles){a.life-=dt;a.x+=dt*a.vx;a.y+=dt*a.vy;a.vy+=dt*650;circle(a.x,a.y,4,'#d1ff38')}
+ particles=particles.filter(a=>a.life>0)
+ if(t<until)label(msg,235,38,'#d1ff38')
+ label('↑   Swipe omhoog om te gooien',760,16)
+}
+</script><link rel="stylesheet" href="duel/arena.css"><script src="duel/sound.js"></script><script src="duel/share.js"></script><script src="duel/arena.js"></script><script>requestAnimationFrame(frame)</script></html>
+
