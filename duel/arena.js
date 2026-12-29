@@ -1,15 +1,20 @@
 const Arena=(()=>{
  // The iPhone app hosts or joins natively. Its multiplayer page has its own address, see ios/DodgeArena.
  const app=window.webkit?.messageHandlers?.duel
- const address=app&&location.protocol==='dodge:'?new URLSearchParams(location.search):null
+ // The survival mode has its own page. It uses the player, the ball and the screens from here, see survive.js.
+ const surviving=document.documentElement.dataset.page==='survive'
+ const address=surviving||app&&location.protocol==='dodge:'?new URLSearchParams(location.search):null
  // The free camera training of the app has that address too, because the recognition cannot be loaded from a file.
- const training=!!address&&location.pathname==='/training',joined=training?null:address
- const local=training||!!document.querySelector('script[src="duel/arena.js"]')
+ const training=!!address&&location.pathname==='/training'
+ const joined=training||surviving?null:address
+ const local=training||surviving||!!document.querySelector('script[src="duel/arena.js"]')
  // The game on a public address, for whoever follows a challenge without having the app. Leave it empty to share a challenge
  // without a link. See Camerateams.md for how the page gets there.
  const site='https://okanlout-glitch.github.io/dodge-arena/'
  const main=document.querySelector('main'),root=document.createElement('section')
  root.id='arena';main.append(root)
+ // Safari ignores the page when it says it may not be enlarged, so two thumbs at once are stopped here.
+ document.addEventListener('gesturestart',e=>e.preventDefault())
  const sprite=new Image();sprite.src=new URL('ball.png',document.currentScript.src).href
  let profile={name:'',label:'',style:'name'}
  const clean=s=>Array.from(String(s??'').normalize().replace(/[\p{Cc}\p{Cf}]/gu,'').trim().replace(/\s+/gu,' ')).slice(0,12).join('')
@@ -102,8 +107,30 @@ const Arena=(()=>{
  // The red ball in another color. The iPhone cannot filter a canvas, so there the color is laid over the ball.
  const tints=[null,['hue-rotate(222deg) saturate(1.45) brightness(1.32)','#008aff'],['hue-rotate(83deg) brightness(1.65)','#7ed600',.34],['hue-rotate(286deg) brightness(1.25)','#9a2bff',.12],
   ['hue-rotate(34deg) brightness(1.5)','#ff7a00',0,0,2],['hue-rotate(322deg) brightness(1.5) saturate(.9)','#ff4fc0',0,0,1.5],['saturate(0) brightness(1.9)','#c9d2de',0,0,1.9],['hue-rotate(64deg) brightness(2.1) saturate(.85)','#ffb800',0,0,2.1],['saturate(.12) brightness(.42)','#2a2836',0,.62]],tinted=[sprite]
+ // The balls from the shop are painted from nothing: lava with cracks, a galaxy with stars and black with lines of neon light.
+ function painted(color){
+  const copy=document.createElement('canvas'),b=copy.getContext('2d'),[light,base,dark]=[['#ff9a3d','#7a1408','#1b0204'],['#a26bff','#2a1470','#070320'],['#3a4660','#0d1322','#020409']][color-9]
+  copy.width=copy.height=430;b.translate(215,215);b.beginPath();b.arc(0,0,211,0,7);b.clip()
+  const shade=b.createRadialGradient(-70,-85,15,0,0,225);shade.addColorStop(0,light);shade.addColorStop(.5,base);shade.addColorStop(1,dark);b.fillStyle=shade;b.fillRect(-215,-215,430,430)
+  // The same numbers every time, so a ball looks the same on every phone.
+  let seed=color*7919;const chance=()=>(seed=seed*16807%2147483647)/2147483647
+  const line=(w,col,draw)=>{b.lineWidth=w;b.strokeStyle=col;b.lineCap=b.lineJoin='round';b.beginPath();draw();b.stroke()}
+  if(color===9){
+   const cracks=Array.from({length:9},()=>{let x=chance()*380-190,y=chance()*380-190,a=chance()*7;return Array.from({length:7},()=>{const at=[x,y];a+=chance()*1.8-.9;x+=Math.cos(a)*46;y+=Math.sin(a)*46;return at})})
+   for(const [w,col] of [[26,'#ff3d0050'],[13,'#ff7a1a'],[5,'#fff0a0']])line(w,col,()=>{for(const list of cracks)list.forEach(([x,y],k)=>k?b.lineTo(x,y):b.moveTo(x,y))})
+  }else if(color===10){
+   for(const [x,y,r,col] of [[-60,50,150,'#ff4fc070'],[80,-40,140,'#3f8dff70'],[20,110,100,'#8b3dff90']]){const cloud=b.createRadialGradient(x,y,0,x,y,r);cloud.addColorStop(0,col);cloud.addColorStop(1,col.slice(0,7)+'00');b.fillStyle=cloud;b.fillRect(-215,-215,430,430)}
+   for(let k=0;k<90;k++){b.fillStyle='rgba(255,255,255,'+(.35+chance()*.65)+')';b.beginPath();b.arc(chance()*420-210,chance()*420-210,1+chance()*chance()*7,0,7);b.fill()}
+  }else for(const [w,col] of [[16,'#d5ff3e40'],[6,'#d5ff3e']])line(w,col,()=>{
+   for(const k of [-.8,-.4,0,.4,.8]){b.moveTo(0,-212);b.ellipse(0,0,Math.abs(k)*212+.5,212,0,-Math.PI/2,k<0?-Math.PI*1.5:Math.PI/2,k<0)}
+   for(const k of [-.6,0,.6]){const w=212*Math.sqrt(1-k*k);b.moveTo(-w,k*212);b.quadraticCurveTo(0,k*212+34,w,k*212)}
+  })
+  const gloss=b.createRadialGradient(-75,-95,5,-75,-95,120);gloss.addColorStop(0,'#ffffff80');gloss.addColorStop(1,'#ffffff00');b.fillStyle=gloss;b.fillRect(-215,-215,430,430)
+  return copy
+ }
  function tint(color){
   if(tinted[color])return tinted[color]
+  if(color>8)return tinted[color]=painted(color)
   const copy=tinted[color]=document.createElement('canvas'),[filter,over,light=0,dark=0,bright=1]=tints[color]
   copy.width=sprite.naturalWidth;copy.height=sprite.naturalHeight
   const brush=copy.getContext('2d')
@@ -119,16 +146,26 @@ const Arena=(()=>{
   return copy
  }
  // Three layers of a tail, the glow around the ball and the sparks behind it: fire, ice and lightning.
- const tails=[null,['#ff471ac9','#ff9d16','#fff5a2','#fff797','#ff7629dd','#ff340000'],['#1668ffb0','#49cfff','#effdff','#ffffff','#38c4ffcc','#0a5cff00'],['#7a2bffa0','#b06bff70','#00000000','#ffffff','#a24dffdd','#5a00ff00']]
+ const tails=[null,['#ff471ac9','#ff9d16','#fff5a2','#fff797','#ff7629dd','#ff340000'],['#1668ffb0','#49cfff','#effdff','#ffffff','#38c4ffcc','#0a5cff00'],['#7a2bffa0','#b06bff70','#00000000','#ffffff','#a24dffdd','#5a00ff00'],
+  ['#ff3d6a70','#ffd23e70','#3effb870','#ffffff','#ffffffa0','#b04dff00'],['#ffb40050','#ffd95c60','#00000000','#fff6c8','#ffc83ccc','#ff9d0000']]
  function flame(ctx,x,y,r,dx,dy,t,kind=effect){
   if(!kind)return
   const [outer,middle,inner,core,halo,rim]=tails[kind]
   ctx.save()
   ctx.translate(x,y);ctx.rotate(Math.atan2(dy,dx));ctx.scale(r,r)
+  // Six bands of color, waving behind the ball.
+  if(kind===4){
+   ;['#ff3d5a','#ff9a2e','#ffe23e','#3ee67a','#3ea8ff','#a45cff'].forEach((color,j)=>{
+    const v=(j-2.5)*.31,sway=n=>.09*Math.sin(t*22-n*1.7)
+    ctx.fillStyle=color;ctx.globalAlpha=.85;ctx.beginPath();ctx.moveTo(0,v-.16)
+    for(let n=1;n<7;n++)ctx.lineTo(-n*.62,(v-.16)*(1-n*.06)+sway(n))
+    for(let n=6;n>=0;n--)ctx.lineTo(-n*.62,(v+.16)*(1-n*.06)+sway(n));ctx.fill()
+   });ctx.globalAlpha=1
+  }
   const glow=ctx.createRadialGradient(0,0,.7,0,0,1.55)
   glow.addColorStop(0,core);glow.addColorStop(.42,halo);glow.addColorStop(1,rim)
   ctx.fillStyle=glow;ctx.fillRect(-1.6,-1.6,3.2,3.2)
-  for(let j=0;j<3;j++){
+  if(kind!==4)for(let j=0;j<3;j++){
    ctx.fillStyle=[outer,middle,inner][j]
    const w=1.1-j*.21,l=3.6-j*.68+.27*Math.sin(t*46+j)
    ctx.beginPath();ctx.moveTo(0,-w)
@@ -138,8 +175,9 @@ const Arena=(()=>{
   for(let j=0;j<7;j++){
    const k=(t*4+j*.43)%1
    const u=-.9-3*k,v=(j%2?1:-1)*(.65+.45*Math.sin(j*8+k*3)),n=(kind===2?.2:.1)*(1-k)
-   ctx.fillStyle=kind===1?j%2?'#ff8b26':'#ffed93':kind===2?j%2?'#8fe6ff':'#ffffff':'#e3c8ff'
+   ctx.fillStyle=kind===1?j%2?'#ff8b26':'#ffed93':kind===2?j%2?'#8fe6ff':'#ffffff':kind>3?j%2?'#fff3b0':'#ffc83c':'#e3c8ff'
    ctx.beginPath()
+   if(kind===5)for(let q=0;q<10;q++){const a=q*Math.PI/5+k*4,m=(q%2?.17:.4)*(1-k*.7);ctx.lineTo(u+Math.cos(a)*m,v*.8+Math.sin(a)*m)}else
    // Ice breaks off in splinters.
    if(kind===2){ctx.moveTo(u-n*1.6,v);ctx.lineTo(u,v-n*.55);ctx.lineTo(u+n*1.6,v);ctx.lineTo(u,v+n*.55)}else ctx.arc(u,v,n,0,7)
    ctx.fill()
@@ -169,6 +207,13 @@ const Arena=(()=>{
   ctx.restore()
  }
  const icons={
+  shield:'M12 2 20 5v7c0 5-3 8-8 10-5-2-8-5-8-10V5Z',flame:'M12 2c1 5 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 2-2 2-5 1-9Z',
+  ice:'M12 2v20M3 7l18 10M21 7 3 17M9 3l3 3 3-3M9 21l3-3 3 3M3 11l4-1-1-4M21 13l-4 1 1 4M3 13l4 1-1 4M21 11l-4-1 1-4',
+  magnet:'M4 3h5v9a3 3 0 0 0 6 0V3h5v9a8 8 0 0 1-16 0ZM4 7h5m6 0h5',coin:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7l1.5 3.4 3.5.3-2.7 2.4.9 3.6L12 14.800l-3.200 1.900.9-3.600L7 10.700l3.500-.3Z',
+  hand:'M7 21c-3-2-4-6-5-9l2-1 3 3V5q1.500-2 3 0v6-8q1.500-2 3 0v8-7q1.500-2 3 0v8-5q1.500-1.500 3 0v7c0 4-2 7-5 7Z',
+  twice:'M14 9a5.500 5.500 0 1 1-11 0 5.500 5.500 0 1 1 11 0M15 9.500a5.500 5.500 0 1 1-5 5',three:'M9 7a3.500 3.500 0 1 1 6 0 3.500 3.500 0 0 1-6 0M9.500 16a3.500 3.500 0 1 1-7 0 3.500 3.500 0 1 1 7 0M21.500 16a3.500 3.500 0 1 1-7 0 3.500 3.500 0 1 1 7 0',
+  bounce:'M2 7l5 11 5-9 4 9 3-5M22 9a2.500 2.500 0 1 1-5 0 2.500 2.500 0 1 1 5 0',ball:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 3v18M3 12h18M5.500 6q6.500 6 0 12M18.500 6q-6.500 6 0 12',
+  shop:'M5 8h14l1 13H4ZM8 10V7a4 4 0 0 1 8 0v3',up:'M12 21V4m-7 7 7-7 7 7',
   clock:'M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9ZM12 7v5l4 2',
   heart:'M12 21 3 12C-2 4 7 0 12 7c5-7 14-3 9 5Z',
   lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
@@ -225,19 +270,20 @@ const Arena=(()=>{
   {goals:[2500,2300,2000,1600,1000,1200,900,900],text:n=>`Haal ${n} punten`,value:r=>r.score},
   {goals:[7,7,6,6,4,5,4,4],balls:[7,8,8,8,9,9,9,9],text:(n,balls)=>`Raak ${n} doelen met ${balls} ballen`,value:r=>r.hits}
  ]
- // The day changes at the same moment everywhere, together with the online leaderboard of the day.
- const today=()=>Math.floor(new Date().getTime()/864e5)
+ // The day changes at the same moment everywhere, together with the online leaderboard of the day and the quests.
+ const {today}=Quests
  function challenge(day=today()){
   const court=day%levels.length,{goals,balls,text,value}=tasks[day%tasks.length]
   return {day,court,goal:goals[court],balls:balls?.[court],text:text(goals[court],balls?.[court]),value}
  }
  // day and tries belong to the latest challenge, last is the latest day that was cleared and streak how many days in a row.
- // best is the highest score of that day, which counts for the leaderboard whether the task was cleared or not.
- let daily={day:0,tries:0,last:0,streak:0,best:0}
+ // best is the highest score of that day, which counts for the leaderboard whether the task was cleared or not. rest is the latest
+ // day that was skipped without losing the row, see quests.js.
+ let daily={day:0,tries:0,last:0,rest:0,streak:0,best:0}
  try{for(const [k,n] of Object.entries(JSON.parse(localStorage.getItem('arena-daily'))||{}))if(k in daily&&n>0)daily[k]=Math.floor(n)}catch{}
  const keepDaily=()=>{try{localStorage.setItem('arena-daily',JSON.stringify(daily))}catch{saved=false}}
  const met=()=>daily.last===today()
- const streak=()=>daily.last>=today()-1?daily.streak:0
+ const streak=()=>Quests.alive(daily)?daily.streak:0
  const days=n=>n===1?'1 dag':n+' dagen'
  const record24=()=>daily.day===today()?daily.best:0
  // A friend's challenge: the day it belongs to, the score to beat and a name. It comes in through a link, so it can say anything.
@@ -254,12 +300,14 @@ const Arena=(()=>{
  const report=()=>{if(online&&total())app.postMessage({do:'score',value:String(total())})}
  // What multiplayer has brought so far. In the app the phone itself keeps it, because the menu and a match each have their
  // own storage, see ios/DodgeArena/Career.swift.
- const career={wins:0,catches:0,heads:0,matches:0,dailies:0}
+ const career={wins:0,catches:0,heads:0,matches:0,dailies:0,waves:0}
  try{for(const [k,n] of Object.entries(window.CAREER||JSON.parse(localStorage.getItem('arena-career'))||{}))if(k in career&&n>0)career[k]=Math.floor(n)}catch{}
  career.matches=Math.max(career.matches,career.wins)
  // Everything a player does brings experience, and with it a rank. Every rank after the first has its own ball.
  const ranks=[['Beginner',0],['Talent',150],['Prof',400],['Ster',900],['Meester',2000],['Legende',4000]]
- const worth={matches:20,wins:50,catches:5,heads:3,dailies:15}
+ const worth={matches:20,wins:50,catches:5,heads:3,dailies:15,waves:4}
+ // Coins for the shop, on top of what the survival mode brings.
+ const wages={matches:15,wins:25,dailies:25}
  // A match cannot read the levels, so the menu passes on how many are cleared.
  let cleared=null
  const xp=()=>Object.entries(worth).reduce((sum,[k,n])=>sum+career[k]*n,(cleared??completed())*25)
@@ -279,19 +327,62 @@ const Arena=(()=>{
  }
  // Name, name in the storage, and what it takes to unlock it.
  const colors=[['Rood','red'],['Blauw','blue','levels',4],['Limoen','lime','catches',10],['Paars','purple','heads',25],
-  ['Oranje','orange','rank',1],['Roze','pink','rank',2],['Zilver','silver','rank',3],['Goud','gold','rank',4],['Zwart','black','rank',5]]
- const effects=[['Geen','none'],['Vuur','fire','levels',8],['IJs','ice','wins',5],['Bliksem','bolt','wins',15]]
+  ['Oranje','orange','rank',1],['Roze','pink','rank',2],['Zilver','silver','rank',3],['Goud','gold','rank',4],['Zwart','black','rank',5],
+  // From here on they are for sale, see looks in purse.js.
+  ...Purse.looks.ball.map(x=>[x.name,x.id,'ball',x.id])]
+ const effects=[['Geen','none'],['Vuur','fire','levels',8],['IJs','ice','wins',5],['Bliksem','bolt','wins',15],...Purse.looks.tail.map(x=>[x.name,x.id,'tail',x.id])]
+ const sold=what=>what==='ball'||what==='tail'
  const have=what=>what==='levels'?completed():what==='rank'?rank():career[what]
- const available=(list,i)=>!!list[i]&&(!list[i][2]||have(list[i][2])>=list[i][3])
- const prizes=()=>[colors,effects].flatMap(list=>list.filter(([,,what],i)=>what&&available(list,i)))
+ const available=(list,i)=>!!list[i]&&(!list[i][2]||(sold(list[i][2])?Purse.owns(list[i][2],list[i][3]):have(list[i][2])>=list[i][3]))
+ const prizes=()=>[colors,effects].flatMap(list=>list.filter(([,,what],i)=>what&&!sold(what)&&available(list,i)))
+ // The quests of the day pay coins, so only the app has them. What was finished waits here for the next screen that shows it.
+ let finished=[]
+ function quest(kind,n){
+  const won=app?Quests.count(kind,n):[]
+  finished.push(...won)
+  return won
+ }
+ const questLine=won=>(won.length>1?'Alle dagopdrachten gehaald':'Dagopdracht gehaald')+' • +'+won.reduce((sum,x)=>sum+x.coins,0)+' munten'
  // Returns what there is to tell about it.
  function earn(...kinds){
-  const before=prizes(),was=rank()
+  const before=prizes(),was=rank(),won=kinds.flatMap(kind=>quest(kind))
   for(const what of kinds){career[what]++;if(app)app.postMessage({do:'earned',kind:what})}
+  const coins=app?Purse.earn(kinds.reduce((sum,k)=>sum+(wages[k]||0),0)):0
   if(!app)try{localStorage.setItem('arena-career',JSON.stringify(career))}catch{}
   if(rank()>was)return 'Nieuwe rang: '+ranks[rank()][0]+' • zie Personalisatie'
   const prize=prizes().find(p=>!before.includes(p))?.[0]
-  return prize&&'Vrijgespeeld: '+prize+' • zie Personalisatie'
+  return prize?'Vrijgespeeld: '+prize+' • zie Personalisatie':won.length?questLine(won):coins?'+'+coins+' munten':undefined
+ }
+ // What is within reach after a game, the closest first: {icon, text, value, part}, with part from 0 to 1. Some goals only matter on
+ // one screen: a round of the survival mode ({wave, score, record, top}), the levels or the row of days. A match
+ // shows the rank itself, and only the quests that it counts for.
+ const several=(n,one,more)=>n+' '+(n===1?one:more)
+ function near({round,solo,row,match}={}){
+  const out=[],put=(icon,text,value,part,level=1)=>out.push({icon,text,value,part:Math.max(0,Math.min(1,part)),level})
+  if(app){
+   for(const q of Quests.list())if(!q.done&&(!match||['catches','heads'].includes(q.kind)))put(q.icon,q.text,q.got+' / '+q.goal,q.got/q.goal)
+   const want=Purse.wish()
+   if(want)put('coin',want.short?'Nog '+several(want.short,'munt','munten')+' tot':'Genoeg munten voor',want.name,1-want.short/want.price,want.level)
+   if(row&&streak()){const to=Quests.steps(streak()).find(n=>n>streak());put('sun','Nog '+several(to-streak(),'dag','dagen')+' op rij tot',Quests.prize(to)+' munten',streak()/to)}
+  }
+  if(round?.record){
+   const {wave,score,record,top}=round
+   if(wave<record)put('flame','Nog '+several(record-wave,'golf','golven')+' tot je record','Golf '+record,wave/record)
+   else if(score<top)put('flame','Nog '+several(top-score,'punt','punten')+' tot je record',String(top),score/top)
+  }
+  if(solo&&!fireUnlocked()){const to=unlocked()?8:4;put('aim','Nog '+several(to-completed(),'level','levels')+' tot',unlocked()?'Vuur':'Blauw',completed()/to)}
+  const [,from]=ranks[rank()],up=ranks[rank()+1]
+  if(up&&!match)put('cup','Nog '+(up[1]-xp())+' XP tot',up[0],(xp()-from)/(up[1]-from))
+  return out.sort((a,b)=>b.part-a.part)
+ }
+ const numeral=level=>level>1?'<i> '+'I'.repeat(level)+'</i>':''
+ // The quests that were just finished and after that the closest goals, at most so many lines together.
+ function goalBlock(most,where){
+  // All three in one go is a single line with everything they brought.
+  if(finished.length>3)finished=[{...finished.at(-1),coins:finished.reduce((sum,x)=>sum+x.coins,0)}]
+  const rows=[...finished.map(x=>({icon:'check',text:x.text,value:'+'+x.coins,part:1,won:true})),...near(where)].slice(0,Math.max(most,Math.min(finished.length,most+1)))
+  finished=[]
+  return rows.length?`<div class="block goals">${rows.map(x=>`<div class="${x.won?'won':''}">${icon(x.icon)}<span>${x.text}<i class="bar"><i style="width:${Math.round(x.part*100)}%"></i></i></span><b>${x.won?'<i class="coin"></i>':''}${x.value}${numeral(x.level)}</b></div>`).join('')}</div>`:''
  }
  // The rule of the week changes every Monday and is the same for everybody. What the rules do is in match.cjs.
  const twists=[null,['Hoofdjacht','Een treffer op het hoofd telt dubbel'],['Snelle ballen','Elke bal vliegt veel sneller'],['Schildstart','Iedereen begint met een schild'],
@@ -305,7 +396,7 @@ const Arena=(()=>{
  let equipped=0,effect=0
  const stored=(key,list)=>{try{const i=list.findIndex(x=>x[1]===localStorage.getItem(key));return i>0&&available(list,i)?i:0}catch{return 0}}
  equipped=stored('arena-color',colors);effect=stored('arena-effect',effects)
- if(address)try{
+ if(address?.get('player'))try{
   const {name,label,style,color,effect:tail,sound,film,levels:done,rule}=JSON.parse(address.get('player'))
   Sound.adopt(sound);filming=film!==false;cleared=Number(done)||0;weekly=rule>0
   profile={name:clean(name),label:clean(label),style:['name','custom','off'].includes(style)?style:'name'};equipped=colors[color]?color:0;effect=effects[tail]?tail:0
@@ -330,12 +421,13 @@ const Arena=(()=>{
  const filmToggle=()=>toggle('film','camera','Beste treffer filmen','Bekijk en deel het na de ronde',filming)
  const header=(dest='home',title='DODGE ARENA')=>`<header><button data-a="${dest}">${icon('back')} Terug</button><span><i class="stripes"></i>${title}</span></header>`
  function home(){
-  if(address)return app.postMessage({do:'stop'})
+  if(address)return app?.postMessage({do:'stop'})
   run=null
   if(dare&&profile.name)return dared()
+  const open=app?todo():0
   show(backdrop+`<div class="pad"><header><button data-a="editHome">${icon('solo')}<bdi class="playerName"></bdi></button><button data-a="scores">${icon('cup')} Scores</button></header>
    <h1>DODGE<em>ARENA</em></h1><div class="sphere tone${equipped}"></div>
-   <div class="actions">${button('levels','solo','Singleplayer',met()?'8 levels  •  Train je worp':'Nieuwe uitdaging vandaag',true)}${button('multi','multi','Multiplayer','Free for All  •  Teams')}
+   <div class="actions">${app?button('solo','solo','Singleplayer',open?'Nog '+several(open,'dagopdracht','dagopdrachten')+' vandaag':'Overleven  •  Levels  •  Dagelijks',true):button('levels','solo','Singleplayer',met()?'8 levels  •  Train je worp':'Nieuwe uitdaging vandaag',true)}${button('multi','multi','Multiplayer','Free for All  •  Teams')}
    <button class="choice customize" data-a="locker">${icon('style')}<strong>Personalisatie</strong>${prizes().length>seen()?'<b class="new">Nieuw</b>':icon(prizes().length?'cup':'lock')}</button></div>
    <div class="foot links"><button data-a="help">${icon('help')} Zo speel je</button><button data-a="sound">${icon(Sound.level==='off'?'mute':'loud')} ${{on:app?'Geluid en stem':'Geluid aan',quiet:app?'Alleen geluid':'Geluid aan',off:'Geluid uit'}[Sound.level]}</button><button data-a="tongues" aria-label="Taal">${icon('globe')} ${language.toUpperCase()}</button></div></div>`)
   stamp(root.querySelector('.sphere'),print(profile))
@@ -372,14 +464,14 @@ const Arena=(()=>{
  }
  function locker(){
   try{localStorage.setItem('arena-seen',prizes().length)}catch{}
-  const group=(title,list,key)=>`<h3>${title}</h3><div class="swatches">${list.map(([name],i)=>
+  const group=(title,list,key)=>`<h3>${title}</h3><div class="swatches">${list.map((x,i)=>[x[0],i,x[2]]).filter(([,,what])=>app||!sold(what)).map(([name,i])=>
    `<button data-${key}="${i}" aria-label="${name}, ${available(list,i)?'beschikbaar':'vergrendeld, bekijk voorbeeld'}" aria-pressed="${i===(key==='color'?equipped:effect)}">
     <span class="sample tone${key==='color'?i:0} fx${key==='effect'?i:0}"><i></i></span>
     ${icon(available(list,i)?'check':'lock')}${name}</button>`).join('')}</div>`
   show(`<div class="pad locker">${header()}<h2>Personalisatie</h2>
     <div class="display"><span class="sample tone0 fx0"><i></i></span></div>
     ${nameButton("editLocker")}<div class="selection" aria-live="polite"></div>
-    ${group('Balkleur',colors,'color').replace('swatches','swatches many')}${group('Worpeffect',effects,'effect')}
+    ${group('Balkleur',colors,'color').replace('swatches','swatches '+(app?'six':'many'))}${group('Worpeffect',effects,'effect').replace('swatches','swatches '+(app?'six':''))}
     <div class="availability"></div></div>`)
   let color=equipped,tail=effect
   function preview(){
@@ -389,7 +481,7 @@ const Arena=(()=>{
    const locked=!available(effects,tail)?effects[tail]:!available(colors,color)?colors[color]:null
    if(!locked)equip(color,tail)
    root.querySelector('.availability').innerHTML=locked?
-    icon('lock')+'<span>'+goals[locked[2]](locked[3])+'<small>'+(locked[2]==='rank'?xp()+' van '+ranks[locked[3]][1]+' XP':have(locked[2])+' van '+locked[3])+' voor '+locked[0]+'</small></span>':
+    sold(locked[2])?icon('shop')+'<span>Te koop in de winkel<small>'+Purse.price(locked[2],locked[3])+' munten voor '+locked[0]+'</small></span>':icon('lock')+'<span>'+goals[locked[2]](locked[3])+'<small>'+(locked[2]==='rank'?xp()+' van '+ranks[locked[3]][1]+' XP':have(locked[2])+' van '+locked[3])+' voor '+locked[0]+'</small></span>':
     icon('check')+'<span>Actief<small>Deze combinatie gebruik je in het spel.</small></span>'
   }
   for(const el of root.querySelectorAll('.swatches button'))el.onclick=()=>{
@@ -400,9 +492,96 @@ const Arena=(()=>{
   }
   preview()
  }
+ // ---- The survival mode, only in the app: the menu, what goes along, and the shop. See purse.js for what everything does.
+ const purse=dest=>`<header><button data-a="${dest}">${icon('back')} Terug</button><span class="coins"><i class="coin"></i>${Purse.state.coins}</span></header>`
+ const using=new Set()
+ let aisle='gear',origin='solo'
+ function solo(){
+  run=null;origin='solo'
+  const {wave}=Purse.state
+  show(`<div class="pad solo">${purse('home')}<div class="eyebrow">SINGLEPLAYER</div><h2>Speel alleen</h2>
+   <button class="item daily" data-a="quests">${icon('check')}<span><strong>Dagopdrachten</strong><small>${todo()?3-todo()+' van 3 gehaald':'Alles gehaald vandaag'}</small></span><span class="right">${Quests.list().map(q=>`<i class="dot ${q.done?'on':''}"></i>`).join('')}</span>${icon('arrow')}</button><div class="list">
+   ${button('survival','flame','Overleven',wave?'Record  •  golf '+wave:'Ontwijk spelers op drones',true)}${button('daily','sun','Daguitdaging',met()?'Vandaag gehaald':challenge().text)}${button('levels','aim','Levels',completed()+' van 8 levels gehaald')}${button('shop','shop','Winkel','Items, ballen en dansjes')}</div>
+   ${Crew.picture('ploeg','class="lineup"')}<div class="foot"><button data-a="scores">${icon('cup')} Mijn scores</button></div></div>`)
+ }
+ // The daily challenge may have been cleared before its quest was there, for instance in an earlier version of the app.
+ const todo=()=>{if(met())quest('dailies');return Quests.left()}
+ // The reminder is one of these hours, or 0 for none. The iPhone plans it, see ios/DodgeArena/Reminder.swift.
+ let remind=Number(window.REMIND)||0
+ function quests(){
+  run=null;todo();finished=[]
+  const n=streak(),steps=Quests.steps(n),rested=n>0&&Quests.rested(daily,today())
+  show(`<div class="pad quests">${purse('solo')}<div class="eyebrow">VANDAAG</div><h2>Dagopdrachten</h2>
+   <div class="list">${Quests.list().map(q=>`<button class="item ${q.done?'done':''}" data-a="${q.go}">${icon(q.done?'check':q.icon)}<span>${q.text}<i class="bar"><i style="width:${Math.round(100*q.got/q.goal)}%"></i></i></span><span class="right">${q.done?'✓':q.got+' / '+q.goal}<small><i class="coin"></i>${Quests.pay}</small></span></button>`).join('')}</div>
+   <div class="bonus ${Quests.left()?'':'done'}"><span>${Quests.left()?'Haal ze alle drie':'Alle drie gehaald'}</span><b><i class="coin"></i>+${Quests.extra}</b></div>
+   <h3>Dagen op rij</h3><div class="streak"><strong>${n}</strong><div class="steps">${steps.map(x=>`<span class="${n>=x?'done':''}"><b>${n>=x?'✓':x}</b><small><i class="coin"></i>${Quests.prize(x)}</small></span>`).join('')}</div></div>
+   <p>${rested?'Gisteren was je rustdag. Je reeks loopt vandaag door.':'Haal elke dag de daguitdaging. Eén dag per week overslaan mag.'}</p>
+   <h3>Herinnering</h3><div class="styles">${[0,16,18,20].map(h=>`<button data-a="remind${h}" aria-pressed="${h===remind}">${h?h+':00':'Uit'}</button>`).join('')}</div>
+   <p>Hooguit één per dag, en alleen als je nog niet speelde.</p></div>`)
+ }
+ // The app answers after the iPhone asked whether it may, because that can be refused.
+ function reminding(hour){remind=hour;if(root.querySelector('.quests'))quests()}
+ function survival(){
+  run=null;origin='survival'
+  const {wave,score,worn,extras}=Purse.state,ware=id=>Purse.gear.find(x=>x.id===id)
+  for(const id of using)if(!extras[id])using.delete(id)
+  show(`<div class="pad survival">${purse('solo')}<div class="eyebrow">OVERLEVEN</div><h2>Hoe ver kom jij?</h2>
+   <p>${wave?'Record  •  golf '+wave+'  •  '+score+' punten':'Spelers op drones vliegen om je heen en gooien naar je. Ontwijk, vang en gooi terug.'}</p>
+   <h3>Neem drie items mee</h3><div class="slots">${Array.from({length:Purse.most},(_,k)=>worn[k]?`<button data-a="item-gear-${worn[k]}">${icon(ware(worn[k]).icon)}<b>${ware(worn[k]).name}</b>${pips(worn[k])}</button>`:`<button class="empty" data-a="shop">${icon('shop')}<b>Kies een item</b></button>`).join('')}</div>
+   <h3>Voor dit potje</h3><div class="list">${Purse.extras.map(({id,name,icon:ic,text})=>`<button class="item" data-a="${extras[id]?'use-':'item-extra-'}${id}" aria-pressed="${using.has(id)}">${icon(ic)}<span><strong>${name}</strong><small>${text}</small></span><span class="right ${using.has(id)?'green':''}">${extras[id]?using.has(id)?'Aan':'Uit':'<i class="coin"></i>'+Purse.price('extra',id)}${extras[id]?`<small>Nog ${extras[id]}</small>`:''}</span></button>`).join('')}</div>
+   <div class="actions">${button('survive','play','Beginnen','',true)}</div></div>`)
+ }
+ const pips=id=>{const n=Purse.gear.find(x=>x.id===id).levels.length,own=Purse.state.gear[id]||0;return n>1?'<span class="pips">'+Array.from({length:n},(_,k)=>`<i class="${k<own?'on':''}"></i>`).join('')+'</span>':''}
+ const cost=(kind,id)=>{const n=Purse.price(kind,id);return n?`<i class="coin"></i>${n}`:'✓'}
+ function shop(tab=aisle){
+  aisle=tab
+  const row=(kind,{id,name,icon:ic,text,levels})=>{
+   const own=kind==='gear'?Purse.state.gear[id]||0:Purse.state.extras[id],worn=Purse.state.worn.includes(id)
+   return `<button class="item ${worn?'worn':''}" data-a="item-${kind}-${id}">${icon(ic)}<span><strong>${name}</strong><small>${text||levels[Math.min(own,levels.length-1)]}</small></span><span class="right">${cost(kind,id)}${kind==='gear'?pips(id):own?`<small>Nog ${own}</small>`:''}</span></button>`
+  }
+  const looks=(title,kind,sample)=>`<h3>${title}</h3><div class="swatches">${Purse.looks[kind].map(x=>`<button data-a="item-${kind}-${x.id}" aria-pressed="${active(kind,x.id)}">${sample(x.id)}${Purse.owns(kind,x.id)?icon('check'):''}${x.name}${Purse.owns(kind,x.id)?'':`<small><i class="coin"></i>${x.price}</small>`}</button>`).join('')}</div>`
+  show(`<div class="pad shop">${purse(origin)}<h2>Winkel</h2><div class="styles">${[['gear','Items'],['extra','Eén potje'],['looks','Uiterlijk']].map(([id,name])=>`<button data-a="aisle-${id}" aria-pressed="${id===tab}">${name}</button>`).join('')}</div>
+   <div class="shelf">${tab==='gear'?`<div class="list">${Purse.gear.map(x=>row('gear',x)).join('')}</div>`:tab==='extra'?`<div class="list">${Purse.extras.map(x=>row('extra',x)).join('')}</div><div class="block">Deze items zijn na één potje op. Zet ze aan voordat je begint.</div>`:
+    looks('Ballen','ball',id=>sampleOf('ball',id))+looks('Worpsporen','tail',id=>sampleOf('tail',id))+looks('Luiken','hatch',id=>sampleOf('hatch',id))+looks('Juichdansjes','dance',id=>sampleOf('dance',id))}</div>
+   <div class="foot">${tab==='looks'?'Ballen en sporen gebruik je overal.':'Items werken alleen in Overleven.'}</div></div>`)
+ }
+ const index=(kind,id)=>(kind==='ball'?colors:effects).findIndex(x=>x[2]===kind&&x[3]===id)
+ const active=(kind,id)=>kind==='ball'?equipped===index(kind,id):kind==='tail'?effect===index(kind,id):Purse.state[kind]===id
+ const sampleOf=(kind,id)=>kind==='ball'?`<span class="sample tone${index(kind,id)}"><i></i></span>`:kind==='tail'?`<span class="sample tone0 fx${index(kind,id)}"><i></i></span>`:kind==='hatch'?Crew.picture('luik-'+id):Crew.dance(id)
+ // One item with all its levels. Buying asks for a second tap here, so nobody buys by accident.
+ function item(kind,id){
+  const list=kind==='gear'?Purse.gear:kind==='extra'?Purse.extras:Purse.looks[kind],x=list.find(x=>x.id===id),n=Purse.price(kind,id),own=Purse.owns(kind,id),short=n-Purse.state.coins
+  const what={gear:'ITEM',extra:'EÉN POTJE',ball:'BAL',tail:'WORPSPOOR',hatch:'LUIK',dance:'JUICHDANSJE'}[kind],level=Purse.state.gear[id]||0
+  const {worn}=Purse.state,on=worn.includes(id)
+  show(`<div class="pad ware">${purse('shop')}<div class="display">${kind==='gear'||kind==='extra'?'<span class="badge">'+icon(x.icon)+'</span>':sampleOf(kind,id)}</div>
+   <div class="eyebrow">${what}</div><h2>${x.name}</h2>
+   ${kind==='gear'?`<div class="block">${x.levels.map((line,k)=>`<div class="${k<level?'have':''}"><span>${x.levels.length>1?'<small>Niveau '+(k+1)+'</small>':''}${line}</span><b>${k<level?'✓':'<i class="coin"></i>'+x.price*(k+1)}</b></div>`).join('')}</div>`:kind==='extra'?`<p>${x.text}</p><div class="block"><div>In bezit<b>${Purse.state.extras[id]}</b></div></div>`:
+    `<p>${{ball:'Voor al je worpen, ook tegen vrienden.',tail:'Achter elke bal die je gooit, ook tegen vrienden.',hatch:'Hier komen je tegenstanders uit de vloer.',dance:'Zo juich je na elke golf.'}[kind]}</p>`}
+   <div class="actions">${n?`<button data-a="buy-${kind}-${id}" class="choice hot" ${short>0?'disabled':''}>${icon(short>0?'lock':'coin')}<span><strong>${level?'Verbeteren':'Kopen'}</strong><small>${short>0?'Nog '+short+' munten nodig':n+' munten'}</small></span></button>`:''}
+   ${kind==='gear'&&level?`<button data-a="wear-${id}" class="choice" ${!on&&worn.length>=Purse.most?'disabled':''}>${icon(on?'check':'up')}<span><strong>${on?'Gaat mee':'Meenemen'}</strong><small>${on?'Tik om thuis te laten':worn.length>=Purse.most?'Je hebt al drie items mee':'Je kunt drie items meenemen'}</small></span></button>`:''}
+   ${!['gear','extra'].includes(kind)&&own?`<button data-a="pick-${kind}-${id}" class="choice" ${active(kind,id)?'disabled':''}>${icon('check')}<strong>${active(kind,id)?'In gebruik':'Gebruiken'}</strong></button>`:''}</div></div>`)
+  if(kind==='ball')stamp(root.querySelector('.sample'),print(profile))
+ }
+ function pick(kind,id){
+  if(kind==='ball')equip(index(kind,id));else if(kind==='tail')equip(equipped,index(kind,id));else Purse.choose(kind,id)
+ }
+ // Everything from the shop has the kind and the name of an item in its button.
+ function trade(a){
+  const [act,kind,id]=a.split('-')
+  if(act==='aisle')shop(kind)
+  else if(act==='item')item(kind,id)
+  else if(act==='use'){if(!using.delete(kind))using.add(kind);survival()}
+  else if(act==='wear'){Purse.wear(kind);item('gear',kind)}
+  else if(act==='pick'){pick(kind,id);item(kind,id)}
+  else if(act==='buy'&&Purse.buy(kind,id)){
+   Sound.play('coin');Sound.buzz('success')
+   if(kind==='extra')using.add(id);else if(kind!=='gear')pick(kind,id)
+   item(kind,id)
+  }
+ }
  function levelList(scores=false){
   run=null
-  show(`<div class="pad campaign">${header()}<h2>${scores?'Mijn scores':'Kies je level'}</h2>
+  show(`<div class="pad campaign">${header(app?'solo':'home')}<h2>${scores?'Mijn scores':'Kies je level'}</h2>
   ${scores?rankCard():`<button class="item daily" data-a="daily">${icon('sun')}<span><strong>Daguitdaging</strong><small>${challenge().text}</small></span><span class="right ${met()?'green':''}">${met()?'✓ ':''}${streak()?days(streak()):''}${record24()?`<small>${record24()} pt</small>`:streak()?'<small>op rij</small>':''}</span>${icon('arrow')}</button>`}
   <button class="prize" data-a="locker"><span class="sample tone1 ${unlocked()?'fx1':''}"><i></i></span>
    <span>${fireUnlocked()?'Alles verdiend!':unlocked()?'Win het vuureffect':'Win de blauwe bal'}<small>${completed()} van ${unlocked()?8:4} levels gehaald</small></span>${icon(fireUnlocked()?'cup':'lock')}</button>
@@ -419,7 +598,7 @@ const Arena=(()=>{
   show(`<div class="pad ladder">${header('scores')}<div class="eyebrow">JOUW RANG</div><h2>${ranks[now][0]}</h2>
    <div class="bar"><i style="width:${Math.round(part*100)}%"></i></div><center>${progress()}</center>
    <div class="swatches">${ranks.map(([name,n],k)=>`<div class="${k===now?'now':''}"><span class="sample tone${k&&k+3}"><i></i></span>${icon(k<=now?'check':'lock')}<b>${name}</b><small>${n} XP</small></div>`).join('')}</div>
-   <p>Wedstrijd ${worth.matches} XP, winst ${worth.wins}, level 25, daguitdaging ${worth.dailies}, vangst ${worth.catches} en hoofdtreffer ${worth.heads}.</p>
+   <p>Wedstrijd ${worth.matches} XP, winst ${worth.wins}, level 25, daguitdaging ${worth.dailies}, golf ${worth.waves}, vangst ${worth.catches} en hoofdtreffer ${worth.heads}.</p>
    <h3>Onderlinge stand</h3><div class="rivals">${rivals.slice(0,12).map(([,w,l])=>`<div class="${w>l?'ahead':''}"><bdi class="rival"></bdi><b>${w} – ${l}</b></div>`).join('')||'<p>Speel een wedstrijd. Daarna zie je hier hoe vaak je van iedereen wint.</p>'}</div></div>`)
   root.querySelectorAll('.rival').forEach((el,k)=>{el.textContent=rivals[k][0]})
  }
@@ -430,7 +609,7 @@ const Arena=(()=>{
  const lessons=[
   ['swipe','Swipe om te gooien','Swipe vanaf de bal naar een speler en laat los. Daarna kun je niet meer bijsturen.','<i class="trail"></i>'+figure+'<span class="sample tone0"><i></i></span><i class="finger"></i>'],
   ['dodge','Ontwijk de bal','Wordt de rand rood? Dan komt er een bal op je af. Stap opzij voordat hij er is.',figure+'<span class="sample tone0"><i></i></span>'],
-  ['catch','Of vang hem','Tik op de bal zodra hij oplicht. Elke bal komt ergens anders aan. De gooier is dan geraakt en jij krijgt een schild.','<i class="ring"></i><span class="sample tone0"><i></i></span><i class="finger"></i>']
+  ['catch','Of vang hem','Tik in de cirkel zodra hij oplicht. Ernaast telt niet. De gooier is dan geraakt en jij krijgt een schild.','<i class="ring"></i><span class="sample tone0"><i></i></span><i class="finger"></i>']
  ]
  let next=null
  function tour(k,then=next){
@@ -502,7 +681,7 @@ const Arena=(()=>{
   <p><b>Singleplayer</b><br>Swipe vanaf de bal naar het doel en laat los. Mik iets voor bewegende doelen. Raak het midden voor extra punten. Een misser breekt je reeks.</p>
   <p><b>Multiplayer</b><br>${app?'Eén speler kiest <em>Spel hosten</em>, de anderen kiezen <em>Meedoen</em>. Ga je even naar een andere app, dan blijft je plek een halve minuut vrij.':'Start op de computer <em>Start cameraduel.cmd</em> (Windows) of <em>Start cameraduel.command</em> (Mac). Verbind alle telefoons met dezelfde wifi, scan de QR-code en kies dezelfde spelvorm.'}</p>
   <p>Swipe vanaf de bal naar een speler. Het hele lichaam telt. Bij Hoogste score levert het hoofd de meeste punten op. Met drie of vier spelers trek je allemaal een andere kleur shirt aan en scan je eerst de gevraagde speler.</p>
-  <p>Komt er een bal aan? Ontwijk hem of tik op de bal zodra hij oplicht. Vang je hem, dan is de gooier geraakt en heb jij een schild tegen één treffer. In Teams met Levens komt een uitgeschakelde teamgenoot dan terug.</p>
+  <p>Komt er een bal aan? Ontwijk hem of tik in de cirkel zodra die oplicht. Vang je hem, dan is de gooier geraakt en heb jij een schild tegen één treffer. In Teams met Levens komt een uitgeschakelde teamgenoot dan terug.</p>
   <p>Drie treffers op rij geven een <em>vuurbal</em> die dubbel telt. Wie het eerst twee rondes wint, is kampioen.</p>
   <div class="actions">${button('tour','help','Bekijk de uitleg','',true)}</div>${local?'<div class="foot"><button data-a="privacy">'+icon('lock')+' Privacy</button></div>':''}</div>`)
  }
@@ -589,6 +768,7 @@ const Arena=(()=>{
    if(h.y-y<20)return
    // The first ball of a challenge makes it an attempt.
    if(task?.day===today()&&r.waiting&&!met()){if(daily.day!==task.day)Object.assign(daily,{day:task.day,tries:0,best:0});daily.tries++;keepDaily()}
+   if(r.waiting&&app)app.postMessage({do:'played'})
    r.waiting=false;r.throws++
    const [tx,ty]=position(r)
    // Extrapolate a short flick to target depth. Longer drags give full vertical control.
@@ -673,6 +853,7 @@ const Arena=(()=>{
   const hadPrize=unlocked(),hadFire=fireUnlocked()
   stats[i]={best:Math.max(r.score,rec.best),last:r.score,runs:rec.runs+1,clear:clear||rec.clear}
   try{localStorage.setItem('arena-solo-1',JSON.stringify(stats))}catch{saved=false}
+  quest('targets',r.hits);quest('centers',r.centers)
   report();Sound.play(clear?'win':'buzzer');Sound.buzz(clear?'success':'heavy')
   const earned=!hadPrize&&unlocked(),earnedFire=!hadFire&&fireUnlocked()
   if(earned)equip(1)
@@ -681,9 +862,9 @@ const Arena=(()=>{
   const follow=clear&&playable(i+1)&&!record(i+1).clear?i+1:next
   const primary=earnedFire?button('locker','cup','Vuureffect','Verdiend en actief • Bekijk',true):
    clear&&follow>=0?button('level'+follow,'play',earned?'Naar Expert':'Volgend level','0'+(follow+1)+' • '+levels[follow][0],true):button('level'+i,'retry','Opnieuw','',true)
-  show(`<div class="pad">${header('levels')}<div class="eyebrow">LEVEL 0${i+1}  /  ${T(levels[i][0]).toUpperCase()}</div><h2>${clear?'Gehaald!':'Tijd voorbij'}</h2>
+  show(`<div class="pad result">${header('levels')}<div class="eyebrow">LEVEL 0${i+1}  /  ${T(levels[i][0]).toUpperCase()}</div><h2>${clear?'Gehaald!':'Tijd voorbij'}</h2>
   <div class="heroScore">${r.score} PT</div><center>${best?'Nieuw persoonlijk record!':'Record • '+rec.best+' pt'}</center>
-  <div class="block"><div>Treffers<b>${r.hits} / ${levels[i][3]}</b></div><div>Precisie<b>${Math.round(100*r.hits/Math.max(1,r.throws))}%</b></div></div>
+  <div class="block"><div>Treffers<b>${r.hits} / ${levels[i][3]}</b></div><div>Precisie<b>${Math.round(100*r.hits/Math.max(1,r.throws))}%</b></div></div>${goalBlock(1,{solo:true})}
   <div class="actions">${primary}${earned?button('locker','cup','Blauwe bal','Verdiend en actief • Bekijk'):button('scores','cup','Mijn scores')}<div class="foot"><button data-a="share">${icon('share')} Deel je score</button><button data-a="home">Hoofdmenu</button></div></div></div>`)
   root.querySelector('[data-a=share]').onclick=()=>Share.send({
    top:'SINGLEPLAYER  •  LEVEL 0'+(i+1),title:T(levels[i][0]).toUpperCase(),big:r.score+' PT',
@@ -695,7 +876,9 @@ const Arena=(()=>{
   const r=run,{task}=r,{dare:rival}=task,score=r.score,live=task.day===today(),beaten=rival&&score>rival.score
   r.done=true
   const first=r.won&&live&&daily.last!==task.day,best=live&&score>daily.best
-  if(first){daily.streak=daily.last===task.day-1?daily.streak+1:1;daily.last=task.day;earn('dailies')}
+  const free=first&&daily.streak>0&&Quests.rested(daily,task.day)
+  let bonus=0
+  if(first){Object.assign(daily,Quests.next(daily,task.day));bonus=app?Quests.prize(daily.streak):0;Purse.earn(bonus);earn('dailies')}
   if(best)daily.best=score
   if(first||best)keepDaily()
   if(best&&online)app.postMessage({do:'score',board:'daily',value:String(score),day:String(task.day)})
@@ -704,9 +887,9 @@ const Arena=(()=>{
   const tries=daily.tries===1?'1 poging':daily.tries+' pogingen'
   const again=button(rival?'accept':'daily','retry','Opnieuw',good?'Verbeter je score':'',!good),challenge=button('share','share','Uitdagen','Daag een vriend uit',good)
   if(rival)dare=rival
-  show(`<div class="pad">${header('levels')}<div class="eyebrow">DAGUITDAGING</div><h2>${rival?beaten?'Verslagen!':'Net niet':r.won?'Gehaald!':'Net niet'}</h2>
+  show(`<div class="pad result">${header('levels')}<div class="eyebrow">DAGUITDAGING</div><h2>${rival?beaten?'Verslagen!':'Net niet':r.won?'Gehaald!':'Net niet'}</h2>
   <div class="heroScore">${score} PT</div><center>${!live?'':best?'Jouw beste score van vandaag!':'Jouw beste vandaag • '+daily.best+' pt'}</center>
-  <div class="block">${rival?`<div><bdi class="rival"></bdi><b>${rival.score} pt</b></div>`:''}<div>${task.text}<b>${r.won?'✓':task.value(r)+' / '+task.goal}</b></div>${live&&r.won?`<div>Gelukt in<b>${tries}</b></div><div>Dagen op rij<b>${daily.streak}</b></div>`:''}</div>
+  <div class="block">${rival?`<div><bdi class="rival"></bdi><b>${rival.score} pt</b></div>`:''}<div>${task.text}<b>${r.won?'✓':task.value(r)+' / '+task.goal}</b></div>${first&&app?`<div>Verdiend<b>${wages.dailies+bonus} munten</b></div>`:''}${live&&r.won?`<div>Gelukt in<b>${tries}</b></div><div>${free?'Dagen op rij, met een rustdag':'Dagen op rij'}<b>${daily.streak}</b></div>`:''}</div>${live?goalBlock(1,{row:r.won}):''}
   <div class="actions">${good?challenge+again:again+(live&&score?challenge:'')}<div class="foot">${online?'<button data-a="ranktoday">'+icon('cup')+' Dagranglijst</button>':''}<button data-a="home">Hoofdmenu</button></div></div></div>`)
   if(rival)rivalry(rival.name)
   const send=root.querySelector('[data-a=share]'),top=live?daily.best:score
@@ -718,6 +901,8 @@ const Arena=(()=>{
  root.onclick=e=>{
   const a=e.target.closest('button')?.dataset.a
   if(!a)return
+  if(surviving)return api.act?.(a)
+  if(/^(aisle|item|use|wear|pick|buy)-/.test(a))return trade(a)
   if(a==='editHome')return names('home')
   // Leaving a challenge is done with any other button.
   if(dare&&!['accept','open','share'].includes(a))dare=null
@@ -726,8 +911,9 @@ const Arena=(()=>{
    return app.postMessage({do:'join',code:a.slice(5),player:player()})
   }
   if(/^ffa[234]$/.test(a)||a==='teams')return rules(a)
+  if(a.startsWith('remind')){reminding(+a.slice(6));return app.postMessage({do:'remind',hour:a.slice(6)})}
   if(/^time[135]$/.test(a))return enter(selected==='teams'?a:selected+a)
-  const actions={home,share(){},sound:()=>{
+  const actions={home,share(){},solo,quests,survival,shop:()=>shop(),survive:()=>app.postMessage({do:'survive',player:player(),use:[...using].join(',')}),sound:()=>{
    const steps=app?['on','quiet','off']:['on','off']
    Sound.set(steps[(steps.indexOf(Sound.level)+1)%steps.length]);Sound.say(T('De omroeper staat aan'));home()
   },ranking:()=>app.postMessage({do:'ranking'}),report:()=>app.postMessage({do:'shareReport'}),privacy:()=>{location.href='privacy.html?menu'},ranktoday:()=>app.postMessage({do:'ranking',board:'daily'}),ladder,accept,open:()=>{location.href='dodgearena://daag/'+[dare.day,dare.score,encodeURIComponent(dare.name)].join('.')},weekly:()=>{weekly=!weekly;rules(selected)},locker,tongues,rules:()=>rules(selected),timed,lives:()=>enter(selected),editLocker:()=>names('locker'),editMulti:()=>names('multi'),levels:()=>levelList(),daily:startDaily,scores:()=>levelList(true),multi,forms,join,ffa,help,tour:()=>tour(0,help),trial:()=>{trial=!trial;forms()},film:()=>{filming=!filming;try{localStorage.setItem('arena-film',filming?'on':'off')}catch{saved=false};app?multi():forms()},pause,resume:court}
@@ -736,8 +922,11 @@ const Arena=(()=>{
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
  // A challenge comes in with the address of the page, or from the app when somebody opened a link there.
  const arrive=()=>{const found=/^#daag=(.+)$/.exec(location.hash);if(found){challenged(found[1]);history.replaceState(null,'',location.pathname+location.search)}}
- if(!address){arrive();challenged(window.DARE);addEventListener('hashchange',()=>{arrive();if(dare)home()})}
- if(joined)enter(joined.get('kind'));else if(training)enter('classic');else{home();report()}
- return {get identity(){return encodeURIComponent(JSON.stringify([profile.name,print(profile),equipped,effect]))},get open(){return !root.hidden},get kind(){return kind},get filming(){return filming},get rule(){return weekly?joined?JSON.parse(joined.get('player')).rule:week():0},get rank(){return {name:ranks[rank()][0],progress:progress()}},twist,against,versus,home,ball,flame,intro,sync,found,describe,earn}
+ if(!address&&!surviving){arrive();challenged(window.DARE);addEventListener('hashchange',()=>{arrive();if(dare)home()})}
+ if(joined)enter(joined.get('kind'));else if(training)enter('classic');else if(surviving)root.hidden=true;else{window.OPEN==='shop'?shop():window.OPEN==='quests'?quests():home();report()}
+ const api={act:null,icon,icons,button,header,hide(){root.hidden=true;root.innerHTML=''},show(html,glass=false){show(html);root.classList.toggle('glass',glass)},get tail(){return effect},get color(){return equipped},get word(){return print(profile)},get identity(){return encodeURIComponent(JSON.stringify([profile.name,print(profile),equipped,effect]))},get open(){return !root.hidden},get kind(){return kind},get filming(){return filming},get rule(){return weekly?joined?JSON.parse(joined.get('player')).rule:week():0},get rank(){return {name:ranks[rank()][0],progress:progress()}},twist,against,versus,home,ball,flame,intro,sync,found,describe,earn,quest,questLine,goalBlock,near,reminding}
+ // The balls from the shop are painted, so the page needs a picture of each.
+ if(app){const style=document.createElement('style');style.textContent=[9,10,11].map(n=>{const small=document.createElement('canvas');small.width=small.height=200;small.getContext('2d').drawImage(tint(n),4,4,422,422,0,0,200,200);return `#arena .sample.tone${n} i,#arena .sphere.tone${n}{background:url(${small.toDataURL()}) center/100% 100%;filter:none}`}).join('');document.head.append(style)}
+ return api
 })()
 

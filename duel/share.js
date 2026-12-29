@@ -1,7 +1,7 @@
 // The result as a picture. The ball is drawn here, because a picture file would lock the canvas when opened from disk.
 const Share=(()=>{
  const W=1080,H=1350,lime='#d5ff3e'
- const shades=[['#ffb1a2','#f3222f','#8c0720'],['#a5dcff','#1f97ff','#063f9c'],['#f6ffc2','#a4e312','#4b7300'],['#e6c4ff','#9a35f0','#43108a'],['#ffd9a3','#ff8a1f','#9c3f00'],['#ffd0ef','#ff5cc4','#9a1468'],['#ffffff','#b9c3d2','#5b6474'],['#fff3b8','#ffc21a','#946200'],['#77738c','#2a2738','#08070d']]
+ const shades=[['#ffb1a2','#f3222f','#8c0720'],['#a5dcff','#1f97ff','#063f9c'],['#f6ffc2','#a4e312','#4b7300'],['#e6c4ff','#9a35f0','#43108a'],['#ffd9a3','#ff8a1f','#9c3f00'],['#ffd0ef','#ff5cc4','#9a1468'],['#ffffff','#b9c3d2','#5b6474'],['#fff3b8','#ffc21a','#946200'],['#77738c','#2a2738','#08070d'],['#ff9a3d','#a3240c','#2a0403'],['#c79aff','#4a22b0','#0b0430'],['#d5ff3e','#24301a','#05080c']]
  function orb(c,x,y,r,word,color){
   const light=c.createRadialGradient(x-r*.35,y-r*.42,r*.08,x,y,r)
   shades[color].forEach((shade,k)=>light.addColorStop([0,.35,1][k],shade))

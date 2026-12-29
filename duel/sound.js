@@ -2,7 +2,7 @@
 const Sound=(()=>{
  const app=window.webkit?.messageHandlers?.duel
  // on is with the announcer of the app, quiet is without.
- let ctx,out,hiss,level='on'
+ let ctx,out,mix,hiss,level='on'
  const pick=value=>{if(['on','quiet','off'].includes(value))level=value}
  try{pick(localStorage.getItem('arena-sound'))}catch{}
  // Browsers only start audio from a touch, and iOS pauses it after a phone call.
@@ -11,7 +11,7 @@ const Sound=(()=>{
   try{
    if(!ctx){
     ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'})
-    out=ctx.createDynamicsCompressor();out.connect(ctx.destination)
+    out=mix=ctx.createDynamicsCompressor();out.connect(ctx.destination)
     hiss=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
     const data=hiss.getChannelData(0)
     for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
@@ -53,6 +53,11 @@ const Sound=(()=>{
   buzzer:()=>tone(196,185,0,.7,.22,'sawtooth'),
   win:()=>tune([523,659,784,1047],.12),
   lose:()=>tune([392,330,262],.17,.2),
+  warn:()=>{tone(880,880,0,.09,.4,'square');tone(880,880,.13,.12,.4,'square')},
+  rise:()=>{noise(180,700,0,.4,.5);tone(110,220,0,.35,.22,'sine')},
+  coin:()=>{tone(988,988,0,.07,.2,'square');tone(1319,1319,.07,.24,.2,'square')},
+  ice:()=>{tune([2093,1760,2349,1568],.05,.16);noise(6000,2500,0,.5,.3)},
+  boss:()=>{tone(73,69,0,.9,.5,'sawtooth');tone(110,104,.25,.7,.3,'sawtooth')},
   champion:()=>{tune([523,523,523,698,880,1047],.13,.28);noise(3000,6000,.7,.7,.12)}
  }
  const patterns={light:12,heavy:70,success:[18,40,28],error:[60,40,90]}
@@ -67,7 +72,15 @@ const Sound=(()=>{
   adopt:pick,
   // The announcer, see ios/DodgeArena/Announcer.swift. A browser has none.
   say(text){if(level==='on')app?.postMessage({do:'say',text})},
-  play(name){if(ready())try{cues[name]()}catch{}},
+  // side is -1 for the left ear and 1 for the right.
+  play(name,side=0){
+   if(!ready())return
+   try{
+    if(side&&ctx.createStereoPanner){out=ctx.createStereoPanner();out.pan.value=side;out.connect(mix)}
+    cues[name]()
+   }catch{}
+   out=mix
+  },
   // Beeps that speed up until the ball arrives. Returns a function that cuts them off.
   incoming(ms){
    if(!ready())return ()=>{}
